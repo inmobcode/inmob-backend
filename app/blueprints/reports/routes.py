@@ -2,7 +2,9 @@ from flask import jsonify, request
 
 from app.blueprints.reports import bp
 from app.services import report_service
-from app.utils.tenancy import current_agency_id, require_role
+from app.utils.tenancy import current_agency_id, require_plan_feature, require_role
+
+bp.before_request(require_plan_feature("reports"))
 
 
 @bp.route("/", methods=["GET"])

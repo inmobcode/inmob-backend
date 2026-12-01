@@ -49,6 +49,25 @@ def checkout():
     return jsonify({"checkout": {"transactionId": transaction_id, **billing_service.checkout_config()}})
 
 
+@bp.route("/upgrade", methods=["POST"])
+@require_role("OWNER")
+def upgrade():
+    """From the free trial to Pro without waiting for the trial to end."""
+    agency = _agency()
+    if agency.plan != "trial":
+        return jsonify({"message": "There is no free trial to upgrade"}), 409
+    if not billing_service.enabled():
+        agency.plan = "pro"
+        billing_service.start_without_billing(agency)
+        db.session.commit()
+    else:
+        try:
+            billing_service.upgrade_trial(agency)
+        except billing_service.BillingError as err:
+            return jsonify({"message": err.message}), err.status_code
+    return jsonify(billing_service.status_payload(agency))
+
+
 @bp.route("/confirm", methods=["POST"])
 @require_role("OWNER")
 def confirm():

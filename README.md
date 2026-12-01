@@ -53,3 +53,12 @@ en la fase 1 (alta de agencia + login + JWT).
 ```bash
 pytest
 ```
+
+## Sincronización de feeds
+
+Las URLs que las agencias dejan sincronizadas se leen cada 8 horas. Programá este
+comando cada 15 minutos en el servidor (cron o el programador del hosting):
+
+```bash
+flask --app wsgi sync-feeds
+```

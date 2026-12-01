@@ -1,4 +1,9 @@
-from flask import jsonify, request
+import base64
+import hmac
+import json
+from urllib.parse import urlencode
+
+from flask import current_app, jsonify, redirect, request, session
 from flask_jwt_extended import create_access_token, get_jwt, get_jwt_identity, jwt_required
 from marshmallow import ValidationError
 
@@ -8,6 +13,7 @@ from app.models import User
 from app.schemas.auth import (
     ChangePasswordSchema,
     ForgotPasswordSchema,
+    GoogleRegisterSchema,
     LoginSchema,
     RegisterAgencySchema,
     ResetPasswordSchema,
@@ -16,11 +22,12 @@ from app.schemas.auth import (
     VerifyResetCodeSchema,
 )
 from app.schemas.user import UserSchema
-from app.services import auth_service, storage_service
+from app.services import auth_service, google_auth_service, storage_service
 
 user_schema = UserSchema()
 
 MAX_AVATAR_BYTES = 5 * 1024 * 1024  # 5MB
+GOOGLE_SESSION_KEY = "google_oauth"
 
 
 def _auth_payload(result: dict) -> dict:
@@ -49,6 +56,80 @@ def register():
 
     # No tokens yet: the account opens with the code emailed to them.
     return jsonify({"email": result["user"].email}), 201
+
+
+def _frontend(path: str):
+    return redirect(current_app.config["FRONTEND_URL"].rstrip("/") + path)
+
+
+def _google_failed(code: str):
+    return _frontend(f"/auth/callback?{urlencode({'error': code})}")
+
+
+@bp.route("/oauth/google", methods=["GET"])
+def google_start():
+    if not google_auth_service.enabled():
+        return _google_failed("unavailable")
+    url, pending = google_auth_service.start()
+    plan = request.args.get("plan")
+    pending["plan"] = plan if plan in ("trial", "pro") else None
+    session[GOOGLE_SESSION_KEY] = pending
+    return redirect(url)
+
+
+@bp.route("/oauth/google/callback", methods=["GET"])
+def google_callback():
+    # Popped: each trip to Google is answered once.
+    pending = session.pop(GOOGLE_SESSION_KEY, None)
+    if request.args.get("error"):
+        return _google_failed("cancelled")
+    state = request.args.get("state", "")
+    code = request.args.get("code")
+    if (
+        not google_auth_service.enabled()
+        or pending is None
+        or not code
+        or not hmac.compare_digest(state.encode(), pending["state"].encode())
+    ):
+        return _google_failed("failed")
+
+    try:
+        claims = google_auth_service.fetch_identity(code, pending)
+        result = google_auth_service.sign_in(claims)
+    except google_auth_service.GoogleAuthError as err:
+        return _google_failed(err.code)
+    except auth_service.AuthError:
+        return _google_failed("failed")
+
+    # In the URL fragment, which browsers never send to a server.
+    if result is None:
+        # Email and name only prefill the form: the signed ticket is what counts.
+        fragment = {
+            "google": google_auth_service.signup_ticket(claims),
+            "email": claims["email"].lower(),
+            "name": claims.get("name", ""),
+        }
+        query = f"?plan={pending['plan']}" if pending["plan"] else ""
+        return _frontend(f"/register{query}#{urlencode(fragment)}")
+
+    payload = _auth_payload(result)
+    user = base64.urlsafe_b64encode(json.dumps(payload.pop("user")).encode()).decode()
+    return _frontend(f"/auth/callback#{urlencode({**payload, 'user': user})}")
+
+
+@bp.route("/oauth/google/register", methods=["POST"])
+def google_register():
+    try:
+        data = GoogleRegisterSchema().load(request.get_json(silent=True) or {})
+    except ValidationError as err:
+        return jsonify({"message": "Validation error", "errors": err.messages}), 400
+
+    try:
+        result = google_auth_service.register(data)
+    except auth_service.AuthError as err:
+        return jsonify({"message": err.message}), err.status_code
+
+    return jsonify(_auth_payload(result)), 201
 
 
 @bp.route("/email/verify", methods=["POST"])

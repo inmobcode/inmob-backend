@@ -24,6 +24,8 @@ def create_app(config_class: type = Config) -> Flask:
     register_blueprints(app)
     register_locale_hooks(app)
     register_subscription_gate(app)
+    register_plan_errors(app)
+    register_commands(app)
 
     @app.route("/api/health")
     def health():
@@ -113,6 +115,26 @@ def register_subscription_gate(app: Flask) -> None:
         if agency is not None and not billing_service.has_access(agency):
             return jsonify({"message": "Subscription required", "code": "subscription_required"}), 402
         return None
+
+
+def register_plan_errors(app: Flask) -> None:
+    from app.services.plans import PlanError
+
+    @app.errorhandler(PlanError)
+    def _not_in_plan(err):
+        return jsonify({"message": err.message, "code": "plan_required"}), err.status_code
+
+
+def register_commands(app: Flask) -> None:
+    @app.cli.command("sync-feeds")
+    def sync_feeds():
+        """Syncs the import feeds that are due. Schedule it every 15 minutes."""
+        from app.services import feed_sync_service
+
+        runs = feed_sync_service.run_due()
+        for run in runs:
+            print(f"{run.feed_id} {run.status}")
+        print(f"{len(runs)} feed(s) synced")
 
 
 def register_blueprints(app: Flask) -> None:

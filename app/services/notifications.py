@@ -7,7 +7,7 @@ from sqlalchemy import func
 from app.extensions import db
 from app import i18n
 from app.models import Agency, AgencyMembership, Booking, Client, Inquiry, Offer, Property, User
-from app.services import email_service
+from app.services import email_service, plans
 from app.utils import rich_text
 
 
@@ -202,6 +202,9 @@ def notify_booking(booking: Booking, event: str) -> None:
     if client is None or not client.email:
         return
     agency = db.session.get(Agency, booking.agency_id)
+    # The "stay over" email is the request for a review: only for plans that collect them.
+    if event == "completed" and not plans.features(agency)["reviews"]:
+        return
     lang = client_locale(client, agency)
     title = booking.property.title if booking.property else i18n.t(lang, "booking.the_property")
 

@@ -25,6 +25,16 @@ class Config:
         "CORS_ORIGINS", "http://localhost:3000,http://app.localhost:3000"
     ).split(",")
 
+    # "Continue with Google". Without both values the button answers that it isn't
+    # available. GOOGLE_REDIRECT_URI is this API's /api/auth/oauth/google/callback as
+    # registered in Google Cloud; set it in production (behind a proxy the guessed
+    # one can come out as http).
+    GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID")
+    GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET")
+    GOOGLE_REDIRECT_URI = os.environ.get("GOOGLE_REDIRECT_URI")
+    # Only the short-lived cookie that checks Google's answer uses Flask's session.
+    SESSION_COOKIE_SAMESITE = "Lax"
+
     # Transactional email through Resend. Without an API key, emails are only
     # written to the log, so local development needs no account.
     RESEND_API_KEY = os.environ.get("RESEND_API_KEY")

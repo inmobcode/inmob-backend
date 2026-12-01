@@ -115,8 +115,16 @@ def serialize_public_booking(booking: Booking) -> dict:
         "agency": {**AgencyPublicSchema().dump(agency), "slug": agency.slug},
         # Once the stay is over the guest can leave one review; then they see what they wrote.
         "review": _public_review(booking),
-        "canReview": booking.status == "COMPLETED" and _public_review(booking) is None,
+        "canReview": booking.status == "COMPLETED"
+        and _public_review(booking) is None
+        and _takes_reviews(booking),
     }
+
+
+def _takes_reviews(booking: Booking) -> bool:
+    from app.services import review_service
+
+    return review_service.accepts_reviews(booking.agency_id)
 
 
 def _public_review(booking: Booking) -> dict | None:

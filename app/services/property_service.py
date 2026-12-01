@@ -3,6 +3,7 @@ from sqlalchemy.orm import joinedload, selectinload
 from app.extensions import db
 from app.models.base import generate_token
 from app.models.booking import Booking
+from app.models.agency import Agency
 from app.models.offer import OfferProperty
 from app.models.property import (
     Classification,
@@ -17,7 +18,7 @@ from app.models.property import (
 from app.schemas.agency import AgencyPublicSchema
 from app.schemas.property import PublicPropertySchema
 from app.utils import trash
-from app.services import owner_account_service
+from app.services import owner_account_service, plans
 from app.utils.slugify import slugify
 from app.utils.tenancy import agent_scope, is_member
 
@@ -85,6 +86,7 @@ def get_property(agency_id: str, property_id: str, *, trashed: bool = False) -> 
 
 
 def create_property(agency_id: str, created_by: str, data: dict) -> Property:
+    plans.require_room(db.session.get(Agency, agency_id), "properties")
     prop = Property(
         agency_id=agency_id,
         created_by=created_by,
@@ -178,6 +180,8 @@ def list_trashed_properties(agency_id: str):
 
 def restore_property(agency_id: str, property_id: str) -> Property:
     prop = get_property(agency_id, property_id, trashed=True)
+    if prop.parent_property_id is None:
+        plans.require_room(db.session.get(Agency, agency_id), "properties")
     prop.deleted_at = None
     db.session.commit()
     return prop

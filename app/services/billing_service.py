@@ -21,7 +21,7 @@ from flask import current_app
 
 from app.extensions import db
 from app.models import Agency, TrialCard
-from app.services import feed
+from app.services import feed, plans
 
 # Statuses that can use the app. PAST_DUE keeps working while Paddle retries the card.
 ACCESS_STATUSES = ("TRIALING", "ACTIVE", "PAST_DUE")
@@ -55,11 +55,6 @@ def has_access(agency: Agency) -> bool:
     return not enabled() or agency.subscription_status in ACCESS_STATUSES
 
 
-def features(agency: Agency) -> dict:
-    """What the plan includes. The free trial is full access except the data-migration tool."""
-    return {"import": agency.plan != "trial"}
-
-
 def checkout_config() -> dict | None:
     """What Paddle.js needs in the browser (public values only)."""
     token = current_app.config["PADDLE_CLIENT_TOKEN"]
@@ -75,7 +70,9 @@ def status_payload(agency: Agency) -> dict:
         "trialEndsAt": agency.trial_ends_at.isoformat() + "Z" if agency.trial_ends_at else None,
         "billingEnabled": enabled(),
         "trialAvailable": not agency.trial_used,
-        "features": features(agency),
+        "features": plans.features(agency),
+        "limits": plans.limits(agency),
+        "usage": plans.usage(agency),
         "paddle": checkout_config(),
     }
 
@@ -169,6 +166,17 @@ def create_checkout(agency: Agency, plan: str, email: str) -> str:
     agency.plan = plan
     db.session.commit()
     return transaction["id"]
+
+
+def upgrade_trial(agency: Agency) -> None:
+    """Ends the free trial now: Paddle charges the card it already has and the agency becomes Pro."""
+    if agency.subscription_status != "TRIALING" or not agency.paddle_subscription_id:
+        raise BillingError("There is no free trial to upgrade", 409)
+    try:
+        subscription = _request("POST", f"/subscriptions/{agency.paddle_subscription_id}/activate")
+    except PaddleAPIError as err:
+        raise BillingError("We couldn't start the payment. Try again in a few minutes.", 502) from err
+    apply_subscription(agency, subscription)
 
 
 def create_portal(agency: Agency) -> str:

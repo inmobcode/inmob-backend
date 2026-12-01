@@ -84,6 +84,12 @@ def render(kind: str, params: dict, locale: str) -> tuple[str, str | None]:
         )
     if kind == "PAYMENT_FAILED":
         return i18n.t(locale, "notif.payment_failed"), i18n.t(locale, "notif.payment_failed_body")
+    if kind == "IMPORT":
+        status = params["status"].lower()
+        return (
+            i18n.t(locale, f"notif.import_{status}"),
+            i18n.t(locale, f"notif.import_{status}_body", source=params["source"], count=params["count"]),
+        )
     raise ValueError(kind)
 
 
@@ -181,6 +187,17 @@ def notify_client_assigned(client: Client, by_user_id: str | None) -> None:
         link=f"/clients/{client.id}",
         user_ids={client.assigned_agent_id} if client.assigned_agent_id else set(),
         skip=by_user_id,
+    )
+
+
+def notify_import(feed, status: str, count: int) -> None:
+    """An automatic import needs someone: it failed, had rows with errors, or held back removals."""
+    notify(
+        feed.agency_id,
+        "IMPORT",
+        {"status": status, "source": feed.source, "count": count},
+        link="/properties/import",
+        user_ids=_managers(feed.agency_id),
     )
 
 

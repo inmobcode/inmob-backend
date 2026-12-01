@@ -4,6 +4,7 @@ from app.models.review import Review
 from app.models.availability import AvailabilityBlock
 from app.models.booking import Booking, Payment
 from app.models.client import Client, Inquiry, Interaction, ReplyTemplate
+from app.models.import_feed import ImportFeed, ImportRun
 from app.models.offer import Offer, OfferProperty, OfferSection, OfferService, OfferView
 from app.models.owner_payout import OwnerPayout
 from app.models.property import (
@@ -50,4 +51,6 @@ __all__ = [
     "Task",
     "Notification",
     "OwnerPayout",
+    "ImportFeed",
+    "ImportRun",
 ]

@@ -7,7 +7,7 @@ from app import i18n
 
 from app.extensions import db
 from app.models import Agency, AgencyMembership, User
-from app.services import email_service
+from app.services import email_service, plans
 
 
 class TeamError(Exception):
@@ -65,6 +65,8 @@ def invite_member(agency_id: str, data: dict) -> tuple[User, bool]:
     agency = db.session.get(Agency, agency_id)
 
     user = User.query.filter_by(email=email).first()
+    if user is None or AgencyMembership.query.filter_by(user_id=user.id, agency_id=agency_id).first() is None:
+        plans.require_room(agency, "users")
     if user is not None:
         if AgencyMembership.query.filter_by(user_id=user.id, agency_id=agency_id).first() is not None:
             raise TeamError("Esa persona ya es parte de tu equipo", 409)

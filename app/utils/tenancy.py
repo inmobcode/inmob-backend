@@ -1,6 +1,6 @@
 from functools import wraps
 
-from flask import jsonify
+from flask import jsonify, request
 from flask_jwt_extended import get_jwt, get_jwt_identity, verify_jwt_in_request
 
 
@@ -29,6 +29,23 @@ def require_role(*allowed_roles: str):
         return wrapper
 
     return decorator
+
+
+def require_plan_feature(feature: str):
+    """A blueprint's before_request hook: 403 unless the agency's plan includes `feature`."""
+    from app.extensions import db
+    from app.models import Agency
+    from app.services import plans
+
+    def check():
+        if request.method == "OPTIONS":
+            return None
+        agency = db.session.get(Agency, current_agency_id())
+        if agency is not None:
+            plans.require_feature(agency, feature)
+        return None
+
+    return check
 
 
 def current_user_id() -> str:

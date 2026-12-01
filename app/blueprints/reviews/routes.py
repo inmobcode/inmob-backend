@@ -4,13 +4,15 @@ from marshmallow import ValidationError
 from app.blueprints.reviews import bp
 from app.schemas.review import ReviewSchema
 from app.services import review_service
-from app.utils.tenancy import current_agency_id, require_role
+from app.utils.tenancy import current_agency_id, require_plan_feature, require_role
 
 review_schema = ReviewSchema()
 reviews_schema = ReviewSchema(many=True)
 
 # Publishing is putting words on the agency's site: owners and admins only.
 MANAGERS = ("OWNER", "ADMIN")
+
+bp.before_request(require_plan_feature("reviews"))
 
 
 def _load(partial=False):

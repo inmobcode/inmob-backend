@@ -12,6 +12,15 @@ class RegisterAgencySchema(Schema):
     plan = fields.Str(load_default="trial", validate=validate.OneOf(("trial", "pro")))
 
 
+class GoogleRegisterSchema(Schema):
+    ticket = fields.Str(required=True, load_only=True)
+    agency_name = fields.Str(
+        required=True, data_key="agencyName", validate=validate.Length(min=2, max=200)
+    )
+    name = fields.Str(required=True, validate=validate.Length(min=2, max=200))
+    plan = fields.Str(load_default="trial", validate=validate.OneOf(("trial", "pro")))
+
+
 class LoginSchema(Schema):
     email = fields.Email(required=True)
     password = fields.Str(required=True, load_only=True)

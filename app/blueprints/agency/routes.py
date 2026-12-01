@@ -5,7 +5,7 @@ from app.blueprints.agency import bp
 from app.extensions import db
 from app.models import Agency
 from app.schemas.agency import AgencySchema, AgencyUpdateSchema, SiteSettingsSchema
-from app.services import storage_service
+from app.services import plans, storage_service
 from app.utils.tenancy import current_agency_id, require_role
 
 agency_schema = AgencySchema()
@@ -85,6 +85,7 @@ def update_site():
         return jsonify({"message": "Validation error", "errors": err.messages}), 400
 
     agency = _get_current_agency()
+    plans.require_site_change(agency, data)
     # Stored with the schema's attribute names (snake_case); camelCase only on the wire.
     # Reassign a new dict: SQLAlchemy doesn't track in-place changes to a JSON column.
     agency.site = {**(agency.site or {}), **data}
@@ -125,6 +126,8 @@ def upload_cover():
 def upload_site_image():
     """Uploads an image for a content block and returns its URL; saving the block is a separate PATCH."""
     agency = _get_current_agency()
+    # Only content blocks use these images.
+    plans.require_feature(agency, "siteDesign")
 
     uploaded = request.files.get("file")
     if uploaded is None:

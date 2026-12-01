@@ -45,6 +45,8 @@ class User(db.Model, TimestampMixin):
     verify_code_hash = db.Column(db.String(255), nullable=True)
     verify_code_expires_at = db.Column(db.DateTime, nullable=True)
     verify_code_attempts = db.Column(db.Integer, nullable=False, default=0, server_default="0")
+    # The Google account (its stable "sub" id) linked to this one, once they've used it.
+    google_sub = db.Column(db.String(255), nullable=True, unique=True, index=True)
 
     agency = db.relationship("Agency", back_populates="users")
     memberships = db.relationship(

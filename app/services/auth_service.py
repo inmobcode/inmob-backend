@@ -78,42 +78,53 @@ def _active_membership(user: User) -> AgencyMembership:
     return membership
 
 
+def restart_sign_up(user: User, data: dict) -> Agency:
+    """Someone signed up with this email and never confirmed it. They can't have done
+    anything with the account, so signing up again just starts it over; otherwise
+    whoever typed the email first could lock its owner out."""
+    agency = db.session.get(Agency, user.agency_id)
+    agency.name = data["agency_name"]
+    agency.plan = data["plan"]
+    user.name = data["name"]
+    user.set_password(data["password"])
+    db.session.commit()
+    return agency
+
+
+def create_agency_owner(data: dict) -> tuple[User, Agency]:
+    """A new agency and the account that owns it."""
+    agency = Agency(
+        name=data["agency_name"],
+        slug=_unique_slug(data["agency_name"]),
+        contact_email=data["email"],
+        plan=data["plan"],
+    )
+    # With billing on the agency waits (locked out) for the card; without it, access starts now.
+    if not billing_service.enabled():
+        billing_service.start_without_billing(agency)
+    db.session.add(agency)
+    db.session.flush()  # assigns agency.id for the FKs below
+
+    user = User(agency_id=agency.id, name=data["name"], email=data["email"], role="OWNER")
+    user.set_password(data["password"])
+    db.session.add(user)
+    db.session.flush()
+
+    db.session.add(AgencyMembership(user_id=user.id, agency_id=agency.id, role="OWNER"))
+    db.session.commit()
+    return user, agency
+
+
 def register_agency(data: dict) -> dict:
     user = User.query.filter_by(email=data["email"]).first()
     if user is not None and user.email_verified:
         raise AuthError("Email already in use", 409)
 
     if user is not None:
-        # Someone signed up with this email and never confirmed it. They can't have done
-        # anything with the account, so signing up again just starts it over; otherwise
-        # whoever typed the email first could lock its owner out. The code goes to the
-        # inbox, so whoever isn't its owner can't finish either way.
-        agency = db.session.get(Agency, user.agency_id)
-        agency.name = data["agency_name"]
-        agency.plan = data["plan"]
-        user.name = data["name"]
-        user.set_password(data["password"])
-        db.session.commit()
+        # The code goes to the inbox, so whoever isn't its owner can't finish either way.
+        agency = restart_sign_up(user, data)
     else:
-        agency = Agency(
-            name=data["agency_name"],
-            slug=_unique_slug(data["agency_name"]),
-            contact_email=data["email"],
-            plan=data["plan"],
-        )
-        # With billing on the agency waits (locked out) for the card; without it, access starts now.
-        if not billing_service.enabled():
-            billing_service.start_without_billing(agency)
-        db.session.add(agency)
-        db.session.flush()  # assigns agency.id for the FKs below
-
-        user = User(agency_id=agency.id, name=data["name"], email=data["email"], role="OWNER")
-        user.set_password(data["password"])
-        db.session.add(user)
-        db.session.flush()
-
-        db.session.add(AgencyMembership(user_id=user.id, agency_id=agency.id, role="OWNER"))
-        db.session.commit()
+        user, agency = create_agency_owner(data)
 
     _issue_verification_code(user)
     return {"user": user, "agency": agency}

@@ -5,8 +5,8 @@ from collections import defaultdict
 from sqlalchemy import func
 
 from app.extensions import db
-from app.models import Booking, Property, Review
-from app.services import feed
+from app.models import Agency, Booking, Property, Review
+from app.services import feed, plans
 
 
 class ReviewError(Exception):
@@ -24,6 +24,11 @@ def _guest_name(full_name: str | None) -> str:
     return parts[0] if len(parts) == 1 else f"{parts[0]} {parts[-1][0]}."
 
 
+def accepts_reviews(agency_id: str) -> bool:
+    """Collecting guest reviews depends on the agency's plan."""
+    return plans.features(db.session.get(Agency, agency_id))["reviews"]
+
+
 def booking_review(booking: Booking) -> Review | None:
     return Review.query.filter_by(booking_id=booking.id).first()
 
@@ -31,6 +36,8 @@ def booking_review(booking: Booking) -> Review | None:
 def submit_guest_review(booking: Booking, data: dict) -> Review:
     """Only after the stay (a COMPLETED booking), and once per booking.
     It waits as PENDING until someone at the agency publishes it."""
+    if not accepts_reviews(booking.agency_id):
+        raise ReviewError("This agency doesn't take reviews", 403)
     if booking.status != "COMPLETED":
         raise ReviewError("Reviews open once the stay is over", 400)
     if booking_review(booking) is not None:

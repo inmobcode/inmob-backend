@@ -357,3 +357,19 @@ def test_a_declined_card_warns_the_owner_once(billed):
     assert [item["type"] for item in _notifications(billed, headers)] == ["PAYMENT_FAILED"]
     # Still inside, while Paddle retries the card.
     assert billed.get("/api/properties/", headers=headers).status_code == 200
+
+
+def test_upgrading_a_trial_activates_the_subscription(billed, paddle):
+    from app.models import Agency
+    from app.services import billing_service
+
+    sign_up(billed, plan="trial")
+    agency = Agency.query.one()
+    agency.subscription_status, agency.paddle_subscription_id = "TRIALING", "sub_1"
+    db.session.commit()
+
+    with patch.object(billing_service, "_request", return_value={"id": "sub_1", "status": "active"}) as call:
+        billing_service.upgrade_trial(agency)
+
+    call.assert_called_once_with("POST", "/subscriptions/sub_1/activate")
+    assert (agency.plan, agency.subscription_status) == ("pro", "ACTIVE")
